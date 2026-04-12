@@ -1,24 +1,33 @@
 import os
 import json
+import sys
 import requests
 import time
 from openai import OpenAI
 
-# Configuration from environment variables
-API_BASE_URL = os.environ.get("API_BASE_URL", "https://api.openai.com/v1")
-MODEL_NAME = os.environ.get("MODEL_NAME", "gpt-3.5-turbo")
-HF_TOKEN = os.environ.get("HF_TOKEN",None)
+# Required environment variables (validator sets these)
+API_BASE_URL = os.environ.get("API_BASE_URL")
+MODEL_NAME = os.environ.get("MODEL_NAME")
+HF_TOKEN = os.environ.get("HF_TOKEN")
+ENV_BASE = os.environ.get("ENV_URL", "http://localhost:7860")
 
+# Fail early if required variables are missing
+if not API_BASE_URL:
+    print("ERROR: API_BASE_URL environment variable not set", file=sys.stderr)
+    sys.exit(1)
+if not MODEL_NAME:
+    print("ERROR: MODEL_NAME environment variable not set", file=sys.stderr)
+    sys.exit(1)
 if not HF_TOKEN:
-    raise ValueError("HF_TOKEN environment variable not set")
+    print("ERROR: HF_TOKEN environment variable not set", file=sys.stderr)
+    sys.exit(1)
 
+# Create OpenAI client pointing to the provided inference endpoint
 client = OpenAI(
     base_url=API_BASE_URL,
-    api_key=HF_TOKEN
+    api_key=HF_TOKEN,
+    timeout=30.0,
 )
-
-# Environment endpoint base
-ENV_BASE = os.environ.get("ENV_URL", "http://localhost:7860")
 
 def get_action_from_llm(observation: dict, task: str) -> int:
     """Use OpenAI client to select an action based on current observation."""
@@ -34,20 +43,21 @@ Observation:
 Choose an action from [-2, -1, 0, 1, 2] that you think will maximize long-term profit.
 Respond with only the integer.
 """
-    response = client.chat.completions.create(
-        model=MODEL_NAME,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt}
-        ],
-        temperature=0.2,
-        max_tokens=10
-    )
-    action_str = response.choices[0].message.content.strip()
     try:
+        response = client.chat.completions.create(
+            model=MODEL_NAME,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
+            temperature=0.2,
+            max_tokens=10
+        )
+        action_str = response.choices[0].message.content.strip()
         return int(action_str)
-    except ValueError:
-        # Fallback to safe action if parsing fails
+    except Exception as e:
+        # Log error and fallback to a safe action (no price change)
+        print(f"[WARN] LLM call failed: {e}. Falling back to action 0.", file=sys.stderr)
         return 0
 
 def run_episode(task: str, episode_id: int):
@@ -55,7 +65,7 @@ def run_episode(task: str, episode_id: int):
     print(f"[START] episode {episode_id} task {task}")
 
     # Reset environment
-    resp = requests.post(f"{ENV_BASE}/reset")
+    resp = requests.post(f"{ENV_BASE}/reset", timeout=10)
     if resp.status_code != 200:
         raise RuntimeError(f"Reset failed: {resp.text}")
     obs = resp.json()["observation"]
@@ -65,30 +75,26 @@ def run_episode(task: str, episode_id: int):
     done = False
 
     while not done:
-        # Get action from LLM
         action = get_action_from_llm(obs, task)
 
-        # Step environment
-        resp = requests.post(f"{ENV_BASE}/step", json={"action": action})
+        resp = requests.post(f"{ENV_BASE}/step", json={"action": action}, timeout=10)
         if resp.status_code != 200:
             raise RuntimeError(f"Step failed: {resp.text}")
         data = resp.json()
         obs = data["observation"]
         reward = data["reward"]["reward"]
         done = data["done"]
-        info = data["info"]
 
         total_reward += reward
         step_num += 1
 
-        # Structured log
+        # Structured log (required format)
         print(f"[STEP] {step_num} action {action} reward {reward:.4f} observation {json.dumps(obs)}")
 
-        # Small delay to avoid rate limiting (if using free tier)
-        time.sleep(0.1)
+        time.sleep(0.1)  # Be gentle with rate limits
 
     # After episode, get score from grader
-    resp = requests.post(f"{ENV_BASE}/grade?difficulty={task}")
+    resp = requests.post(f"{ENV_BASE}/grade?difficulty={task}", timeout=10)
     if resp.status_code != 200:
         raise RuntimeError(f"Grade failed: {resp.text}")
     score = resp.json()["score"]
@@ -103,8 +109,7 @@ def main():
         print(f"--- Running {task} task ---")
         rewards = []
         scores = []
-        # Run 3 episodes per task for stable baseline
-        for ep in range(1, 4):
+        for ep in range(1, 4):  # 3 episodes per task
             r, s = run_episode(task, ep)
             rewards.append(r)
             scores.append(s)
