@@ -301,9 +301,9 @@ def grade_episode(env: DynamicPricingEnv, difficulty: str) -> float:
     revenue_efficiency = revenue_per_unit / env.initial_price
 
     if difficulty == "easy":
-        score = 0.70 * profit_score + 0.35 * sell_through
+        raw = 0.70 * profit_score + 0.35 * sell_through
     elif difficulty == "medium":
-        score = (
+        raw = (
             0.55 * profit_score +
             0.25 * sell_through +
             0.10 * timing_score +
@@ -311,7 +311,7 @@ def grade_episode(env: DynamicPricingEnv, difficulty: str) -> float:
             0.03 * leftover_ratio
         )
     elif difficulty == "hard":
-        score = (
+        raw = (
             0.50 * profit_score +
             0.10 * sell_through +
             0.10 * timing_score +
@@ -323,15 +323,8 @@ def grade_episode(env: DynamicPricingEnv, difficulty: str) -> float:
     else:
         raise ValueError(f"Unknown difficulty: {difficulty}")
 
-    # Force score strictly between 0 and 1 by snapping to a safe grid
-    score = float(np.clip(score, 0.0, 1.0))
-    allowed = [i / 100.0 for i in range(1, 100)]  # 0.01, 0.02, ..., 0.99
-    return min(allowed, key=lambda x: abs(x - score))
-
-def grade_all_difficulties(env: DynamicPricingEnv) -> dict:
-    """Return scores for all three difficulties at once."""
-    return {
-        "easy": grade_episode(env, "easy"),
-        "medium": grade_episode(env, "medium"),
-        "hard": grade_episode(env, "hard")
-    }
+    # Clip to [0,1] then linearly map to [0.01, 0.99]
+    # This guarantees strict (0,1) while preserving order.
+    clipped = float(np.clip(raw, 0.0, 1.0))
+    safe_score = 0.01 + clipped * 0.98
+    return safe_score
