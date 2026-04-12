@@ -323,15 +323,6 @@ def grade_episode(env: DynamicPricingEnv, difficulty: str) -> float:
     else:
         raise ValueError(f"Unknown difficulty: {difficulty}")
 
-    # Clamp and then nudge away from exact boundaries
-    score = float(np.clip(score, 0.0, 1.0))
-    if score == 0.0:
-        score = 0.001
-    elif score == 1.0:
-        score = 0.999
-    return score
     
-    # avoid boundary values
-    score = np.clip(score, 1e-6, 1 - 1e-6)
-    
+    score = float(np.clip(score, 0.01, 0.99))
     return float(score)
