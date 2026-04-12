@@ -324,5 +324,12 @@ def grade_episode(env: DynamicPricingEnv, difficulty: str) -> float:
         raise ValueError(f"Unknown difficulty: {difficulty}")
 
     
-    score = float(np.clip(score, 0.01, 0.99))
-    return float(score)
+    # SIGMOID TRANSFORMATION
+    # We redefine 'score' using the sigmoid function to squash it into (0, 1)
+    score = 1 / (1 + np.exp(-score))
+
+    # FINAL SAFETY CLIP
+    # Ensuring we stay strictly away from 0.0 and 1.0
+    score = float(np.clip(score, 0.0001, 0.9999))
+    
+    return score
