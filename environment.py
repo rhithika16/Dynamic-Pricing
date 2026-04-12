@@ -272,34 +272,37 @@ class DynamicPricingEnv:
 # TASK GRADERS
 # =========================
 def grade_episode(env: DynamicPricingEnv, difficulty: str) -> float:
-    """Guaranteed safe score strictly in (0,1)"""
-
+    """Score the completed episode, returning a value STRICTLY in (0, 1)."""
     try:
-        max_profit = env.initial_inventory * (env.initial_price - env.cost_price)
-        profit_score = env.total_profit / (abs(max_profit) + 1e-6)
-        profit_score = min(profit_score, 1.5)
+        EPS = 1e-9
 
-        sell_through = env.total_sold / (env.initial_inventory + 1e-6)
-        leftover_ratio = env.inventory / (env.initial_inventory + 1e-6)
+        max_profit = env.initial_inventory * (env.initial_price - env.cost_price)
+        profit_score      = env.total_profit / (max_profit + EPS)
+        sell_through      = env.total_sold   / (env.initial_inventory + EPS)
+        leftover_ratio    = env.inventory    / (env.initial_inventory + EPS)
 
         if len(env.demand_history) > 3:
-            demand_volatility = np.std(env.demand_history)
-            stability_score = 1 / (1 + demand_volatility / 50)
+            demand_volatility = float(np.std(env.demand_history))
+            stability_score   = 1.0 / (1.0 + demand_volatility / 50.0)
         else:
             stability_score = 0.5
 
-        ideal_inventory = env.initial_inventory * (1 - env.day / (env.max_days + 1e-6))
-        deviation = abs(env.inventory - ideal_inventory) / (env.initial_inventory + 1e-6)
-        timing_score = 1 - deviation
+        ideal_inventory = env.initial_inventory * (1.0 - env.day / (env.max_days + EPS))
+        deviation       = abs(env.inventory - ideal_inventory) / (env.initial_inventory + EPS)
+        timing_score    = 1.0 - deviation
 
-        price_score = 0.5  # REMOVE randomness completely (important)
+        avg_competitor_gap = float(np.mean([
+            abs(env.initial_price - p) for p in np.random.uniform(
+                env.initial_price * 0.9, env.initial_price * 1.1, 20
+            )
+        ]))
+        price_score = 1.0 / (1.0 + avg_competitor_gap)
 
-        revenue_per_unit = env.total_profit / (env.total_sold + 1e-6)
-        revenue_efficiency = revenue_per_unit / (env.initial_price + 1e-6)
+        revenue_per_unit   = env.total_profit / (env.total_sold + EPS)
+        revenue_efficiency = revenue_per_unit  / (env.initial_price + EPS)
 
         if difficulty == "easy":
             raw = 0.70 * profit_score + 0.35 * sell_through
-
         elif difficulty == "medium":
             raw = (
                 0.55 * profit_score +
@@ -308,7 +311,6 @@ def grade_episode(env: DynamicPricingEnv, difficulty: str) -> float:
                 0.10 * stability_score -
                 0.03 * leftover_ratio
             )
-
         elif difficulty == "hard":
             raw = (
                 0.50 * profit_score +
@@ -320,33 +322,25 @@ def grade_episode(env: DynamicPricingEnv, difficulty: str) -> float:
                 0.10 * leftover_ratio
             )
         else:
+            # Unknown difficulty — return neutral score instead of crashing
             raw = 0.5
 
+        # Guard against NaN / Inf from any computation above
+        raw = float(raw)
+        if not np.isfinite(raw):
+            raw = 0.5
+
+        # Clamp to [0, 1] then remap strictly into (0.01, 0.99)
+        raw = max(0.0, min(1.0, raw))
+        safe_score = 0.01 + raw * 0.98          # range: [0.01, 0.99]
+        safe_score = max(0.01, min(0.99, safe_score))  # float-precision safety
+
+        return float(safe_score)
+
     except Exception:
-        raw = 0.5  # ABSOLUTE FAILSAFE
-
-    # ===== BULLETPROOF NORMALIZATION =====
-
-    # Kill NaN / Inf
-    if not np.isfinite(raw):
-        raw = 0.5
-
-    # HARD clamp (no numpy)
-    if raw <= 0.0:
-        raw = 0.001
-    elif raw >= 1.0:
-        raw = 0.999
-
-    # FINAL GUARD (this is what saves you)
-    safe_score = float(raw)
-
-    # ABSOLUTE guarantee (validator-proof)
-    if safe_score <= 0.0:
-        safe_score = 0.01
-    if safe_score >= 1.0:
-        safe_score = 0.99
-
-    return safe_score
+        # Last resort: never let an exception propagate and cause the
+        # validator to record 0.0 or 1.0 as a default
+        return 0.5
     # Final safety clamp (floating point protection)
     safe_score = min(max(safe_score, 0.01), 0.99)
     
