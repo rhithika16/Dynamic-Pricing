@@ -301,14 +301,14 @@ def grade_episode(env: DynamicPricingEnv, difficulty: str) -> float:
     revenue_efficiency = revenue_per_unit / env.initial_price
 
     if difficulty == "easy":
-        score = 0.70 * profit_score + 0.30 * sell_through
+        score = 0.70 * profit_score + 0.35 * sell_through
     elif difficulty == "medium":
         score = (
             0.55 * profit_score +
-            0.20 * sell_through +
+            0.25 * sell_through +
             0.10 * timing_score +
             0.10 * stability_score -
-            0.05 * leftover_ratio
+            0.03 * leftover_ratio
         )
     elif difficulty == "hard":
         score = (
@@ -318,16 +318,18 @@ def grade_episode(env: DynamicPricingEnv, difficulty: str) -> float:
             0.10 * stability_score +
             0.10 * revenue_efficiency +
             0.05 * price_score -
-            0.05 * leftover_ratio
+            0.10 * leftover_ratio
         )
     else:
         raise ValueError(f"Unknown difficulty: {difficulty}")
 
-    score = float(score)
-    
-    # squash into (0,1) smoothly
-    score = np.tanh(score)  # (-1,1)
-    score = (score + 1) / 2  # (0,1)
+    # Clamp and then nudge away from exact boundaries
+    score = float(np.clip(score, 0.0, 1.0))
+    if score == 0.0:
+        score = 0.001
+    elif score == 1.0:
+        score = 0.999
+    return score
     
     # avoid boundary values
     score = np.clip(score, 1e-6, 1 - 1e-6)
