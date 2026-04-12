@@ -123,6 +123,11 @@ def main():
                 raise
         avg_reward = sum(rewards) / len(rewards)
         avg_score = sum(scores) / len(scores)
+        # Clamp average too
+        if avg_score <= 0.0:
+            avg_score = 0.001
+        elif avg_score >= 1.0:
+            avg_score = 0.999
         results[task] = {"avg_reward": avg_reward, "avg_score": avg_score}
         print(f"Task {task}: Avg Reward = {avg_reward:.2f}, Avg Score = {avg_score:.3f}")
 
