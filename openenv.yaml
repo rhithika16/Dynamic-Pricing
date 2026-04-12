@@ -1,27 +1,25 @@
 name: dynamic-pricing
 version: 1.0.0
 description: >
-  A realistic perishable goods pricing environment where an agent must set daily prices
-  to maximize profit over a 30-day selling season. Includes demand elasticity,
-  freshness decay, competitor pricing, and stochastic effects.
+  A realistic perishable goods pricing environment...
 author: Your Name
+entrypoint: environment:DynamicPricingEnv   # <--- Add this line
 tags:
   - pricing
   - retail
   - perishable
   - rl
+tasks:
+  - easy
+  - medium
+  - hard
 observation_space:
   type: object
   properties:
     day: integer
     inventory: integer
-    price: float
-    # ... (full list matches Observation model)
+    # ... rest of your observation fields
 action_space:
   type: discrete
   values: [-2, -1, 0, 1, 2]
-reward_range: [-5.0, 10.0]   # approximate
-tasks:
-  - easy
-  - medium
-  - hard
+reward_range: [-5.0, 10]
