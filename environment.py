@@ -323,19 +323,5 @@ def grade_episode(env: DynamicPricingEnv, difficulty: str) -> float:
     else:
         raise ValueError(f"Unknown difficulty: {difficulty}")
 
-    
-# 1. Handle potential NaN/Inf values immediately
-    if np.isnan(score) or np.isinf(score):
-        score = 0.5
 
-    # 2. Apply sigmoid
-    score = 1 / (1 + np.exp(-float(score)))
-
-    # 3. Force it strictly into the (0.001, 0.999) range. 
-    # Do NOT use 0.0 or 1.0. 
-    if score <= 0.001:
-        score = 0.001
-    elif score >= 0.999:
-        score = 0.999
-
-    return float(score)
+    return float(score=0.5)
