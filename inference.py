@@ -95,12 +95,6 @@ def run_episode(task: str, episode_id: int):
         raise RuntimeError(f"Grade failed: {e}") from e
     score = resp.json()["score"]
 
-    # FORCE SCORE STRICTLY BETWEEN 0 AND 1 FOR VALIDATOR
-    if score <= 0.0:
-        score = 0.001
-    elif score >= 1.0:
-        score = 0.999
-
     print(f"[END] episode {episode_id} total_reward {total_reward:.4f} score {score:.4f}")
     return total_reward, score
 
@@ -123,11 +117,6 @@ def main():
                 raise
         avg_reward = sum(rewards) / len(rewards)
         avg_score = sum(scores) / len(scores)
-        # Clamp average too
-        if avg_score <= 0.0:
-            avg_score = 0.001
-        elif avg_score >= 1.0:
-            avg_score = 0.999
         results[task] = {"avg_reward": avg_reward, "avg_score": avg_score}
         print(f"Task {task}: Avg Reward = {avg_reward:.2f}, Avg Score = {avg_score:.3f}")
 
