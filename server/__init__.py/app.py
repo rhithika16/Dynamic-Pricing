@@ -1,4 +1,10 @@
 import os
+import sys
+from pathlib import Path
+
+# Add parent directory to Python path
+sys.path.append(str(Path(__file__).parent.parent))
+
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from environment import DynamicPricingEnv, Observation, Action, Reward, Info, grade_episode
@@ -55,5 +61,15 @@ async def grade(difficulty: str):
     else:
         raise HTTPException(status_code=400, detail="Episode not finished.")
 
-if __name__ == "__main__":
+@app.get("/grade_all")
+async def grade_all():
+    if not env.is_done():
+        raise HTTPException(status_code=400, detail="Episode not finished.")
+    scores = grade_all_difficulties(env)
+    return scores
+
+def main():
     uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", 7860)))
+
+if __name__ == "__main__":
+    main()
