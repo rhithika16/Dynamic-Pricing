@@ -325,25 +325,10 @@ def grade_episode(env: DynamicPricingEnv, difficulty: str) -> float:
         else:
             raise ValueError(f"Unknown difficulty: {difficulty}")
 
-        # Clamp to [0,1]
+        # Clip to [0,1] and then nudge away from boundaries
         score = float(np.clip(score, 0.0, 1.0))
-
-        # Shift away from exact boundaries
-        EPSILON = 0.001
-        if score == 0.0:
-            score = EPSILON
-        elif score == 1.0:
-            score = 1.0 - EPSILON
-
-        # Final safety clamp (just in case of floating point weirdness)
-        final_score = max(EPSILON, min(1.0 - EPSILON, score))
-
-        # Log what we're returning (check Space logs to see it)
-        print(f"[GRADER] difficulty={difficulty} raw={score:.4f} final={final_score:.4f}", file=sys.stderr)
-
-        return final_score
-
-    except Exception as e:
-        # If ANYTHING goes wrong, return a safe mid‑range value
-        print(f"[GRADER] ERROR: {e}. Returning fallback 0.5", file=sys.stderr)
-        return 0.5
+        if score <= 0.0:
+            score = 0.001
+        elif score >= 1.0:
+            score = 0.999
+        return score
