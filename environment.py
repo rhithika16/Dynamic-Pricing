@@ -323,8 +323,19 @@ def grade_episode(env: DynamicPricingEnv, difficulty: str) -> float:
     else:
         raise ValueError(f"Unknown difficulty: {difficulty}")
 
-    # Clip to [0,1] then linearly map to [0.01, 0.99]
-    # This guarantees strict (0,1) while preserving order.
-    clipped = float(np.clip(raw, 0.0, 1.0))
-    safe_score = 0.01 + clipped * 0.98
-    return safe_score
+    # ---- SAFE NORMALIZATION (STRICT (0,1)) ----
+    
+    # Handle NaN / Inf
+    if not np.isfinite(raw):
+        raw = 0.5  # neutral fallback
+    
+    # Hard clamp to [0,1]
+    raw = max(0.0, min(1.0, raw))
+    
+    # Map to (0.01, 0.99)
+    safe_score = 0.01 + raw * 0.98
+    
+    # Final safety clamp (floating point protection)
+    safe_score = min(max(safe_score, 0.01), 0.99)
+    
+    return float(safe_score)
