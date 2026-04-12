@@ -323,4 +323,9 @@ def grade_episode(env: DynamicPricingEnv, difficulty: str) -> float:
     else:
         raise ValueError(f"Unknown difficulty: {difficulty}")
 
-    return float(np.clip(score, 0.0, 1.0))
+    score = float(np.clip(score, 0.0, 1.0))
+    if score <= 0.0:
+        score = 0.01
+    elif score >= 1.0:
+        score = 0.99
+    return score
