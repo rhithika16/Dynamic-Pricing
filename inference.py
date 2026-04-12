@@ -5,32 +5,24 @@ import requests
 import time
 from openai import OpenAI
 
-# Required environment variables (validator sets these)
-API_BASE_URL = os.environ.get("API_BASE_URL")
-MODEL_NAME = os.environ.get("MODEL_NAME")
+# Configuration from environment variables with safe defaults
+API_BASE_URL = os.environ.get("API_BASE_URL", "https://api.openai.com/v1")
+MODEL_NAME = os.environ.get("MODEL_NAME", "gpt-3.5-turbo")
 HF_TOKEN = os.environ.get("HF_TOKEN")
 ENV_BASE = os.environ.get("ENV_URL", "http://localhost:7860")
 
-# Fail early if required variables are missing
-if not API_BASE_URL:
-    print("ERROR: API_BASE_URL environment variable not set", file=sys.stderr)
-    sys.exit(1)
-if not MODEL_NAME:
-    print("ERROR: MODEL_NAME environment variable not set", file=sys.stderr)
-    sys.exit(1)
+# Warn if token is missing, but continue
 if not HF_TOKEN:
-    print("ERROR: HF_TOKEN environment variable not set", file=sys.stderr)
-    sys.exit(1)
+    print("[WARN] HF_TOKEN not set. LLM calls may fail; fallback action will be used.", file=sys.stderr)
 
-# Create OpenAI client pointing to the provided inference endpoint
 client = OpenAI(
     base_url=API_BASE_URL,
-    api_key=HF_TOKEN,
+    api_key=HF_TOKEN if HF_TOKEN else "sk-dummy",
     timeout=30.0,
 )
 
 def get_action_from_llm(observation: dict, task: str) -> int:
-    """Use OpenAI client to select an action based on current observation."""
+    """Use OpenAI client to select an action. Falls back to 0 on any error."""
     system_prompt = (
         "You are an AI agent controlling pricing for a perishable product. "
         "You can adjust the price by -2, -1, 0, +1, or +2 dollars each day. "
@@ -56,8 +48,7 @@ Respond with only the integer.
         action_str = response.choices[0].message.content.strip()
         return int(action_str)
     except Exception as e:
-        # Log error and fallback to a safe action (no price change)
-        print(f"[WARN] LLM call failed: {e}. Falling back to action 0.", file=sys.stderr)
+        print(f"[WARN] LLM call failed: {e}. Using fallback action 0.", file=sys.stderr)
         return 0
 
 def run_episode(task: str, episode_id: int):
@@ -65,9 +56,11 @@ def run_episode(task: str, episode_id: int):
     print(f"[START] episode {episode_id} task {task}")
 
     # Reset environment
-    resp = requests.post(f"{ENV_BASE}/reset", timeout=10)
-    if resp.status_code != 200:
-        raise RuntimeError(f"Reset failed: {resp.text}")
+    try:
+        resp = requests.post(f"{ENV_BASE}/reset", timeout=10)
+        resp.raise_for_status()
+    except Exception as e:
+        raise RuntimeError(f"Reset failed: {e}") from e
     obs = resp.json()["observation"]
 
     total_reward = 0.0
@@ -77,9 +70,11 @@ def run_episode(task: str, episode_id: int):
     while not done:
         action = get_action_from_llm(obs, task)
 
-        resp = requests.post(f"{ENV_BASE}/step", json={"action": action}, timeout=10)
-        if resp.status_code != 200:
-            raise RuntimeError(f"Step failed: {resp.text}")
+        try:
+            resp = requests.post(f"{ENV_BASE}/step", json={"action": action}, timeout=10)
+            resp.raise_for_status()
+        except Exception as e:
+            raise RuntimeError(f"Step failed: {e}") from e
         data = resp.json()
         obs = data["observation"]
         reward = data["reward"]["reward"]
@@ -88,15 +83,16 @@ def run_episode(task: str, episode_id: int):
         total_reward += reward
         step_num += 1
 
-        # Structured log (required format)
         print(f"[STEP] {step_num} action {action} reward {reward:.4f} observation {json.dumps(obs)}")
 
-        time.sleep(0.1)  # Be gentle with rate limits
+        time.sleep(0.1)
 
-    # After episode, get score from grader
-    resp = requests.post(f"{ENV_BASE}/grade?difficulty={task}", timeout=10)
-    if resp.status_code != 200:
-        raise RuntimeError(f"Grade failed: {resp.text}")
+    # Get score from grader
+    try:
+        resp = requests.post(f"{ENV_BASE}/grade?difficulty={task}", timeout=10)
+        resp.raise_for_status()
+    except Exception as e:
+        raise RuntimeError(f"Grade failed: {e}") from e
     score = resp.json()["score"]
 
     print(f"[END] episode {episode_id} total_reward {total_reward:.4f} score {score:.4f}")
@@ -109,10 +105,16 @@ def main():
         print(f"--- Running {task} task ---")
         rewards = []
         scores = []
-        for ep in range(1, 4):  # 3 episodes per task
-            r, s = run_episode(task, ep)
-            rewards.append(r)
-            scores.append(s)
+        for ep in range(1, 4):
+            try:
+                r, s = run_episode(task, ep)
+                rewards.append(r)
+                scores.append(s)
+            except Exception as e:
+                print(f"[ERROR] Episode {ep} for task {task} failed: {e}", file=sys.stderr)
+                # Still append a placeholder to avoid breaking averages? Or skip.
+                # We'll just re-raise to fail fast if environment is broken.
+                raise
         avg_reward = sum(rewards) / len(rewards)
         avg_score = sum(scores) / len(scores)
         results[task] = {"avg_reward": avg_reward, "avg_score": avg_score}
