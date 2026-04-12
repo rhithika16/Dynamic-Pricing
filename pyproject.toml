@@ -11,7 +11,15 @@ requires-python = ">=3.9"
 dependencies = [
     "numpy>=1.26.0",
     "pydantic>=2.0.0",
+    "fastapi>=0.115.0",
+    "uvicorn>=0.35.0",
+    "openai>=2.7.2",
+    "requests>=2.32.0",
+    "openenv-core>=0.2.0",
 ]
 
 [project.entry-points."openenv"]
 dynamic-pricing = "environment:DynamicPricingEnv"
+
+[project.scripts]
+server = "server.app:main"
