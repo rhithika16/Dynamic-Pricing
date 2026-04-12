@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dynamic-pricing-openenv"
+version = "1.0.0"
+description = "Dynamic Pricing environment for OpenEnv"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "numpy>=1.26.0",
+    "pydantic>=2.0.0",
+]
+
+[project.entry-points."openenv"]
+dynamic-pricing = "environment:DynamicPricingEnv"
