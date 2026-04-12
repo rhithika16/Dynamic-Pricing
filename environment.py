@@ -272,7 +272,7 @@ class DynamicPricingEnv:
 # TASK GRADERS
 # =========================
 def grade_episode(env: DynamicPricingEnv, difficulty: str) -> float:
-    """Score the completed episode on a 0.0–1.0 scale."""
+    """Score the completed episode on a 0.0–1.0 scale (strictly inside 0–1)."""
     max_profit = env.initial_inventory * (env.initial_price - env.cost_price)
     profit_score = env.total_profit / (max_profit + 1e-6)
     sell_through = env.total_sold / env.initial_inventory
@@ -323,9 +323,10 @@ def grade_episode(env: DynamicPricingEnv, difficulty: str) -> float:
     else:
         raise ValueError(f"Unknown difficulty: {difficulty}")
 
-
+    # Force score strictly between 0 and 1 by snapping to a safe grid
     score = float(np.clip(score, 0.0, 1.0))
-    return score
+    allowed = [i / 100.0 for i in range(1, 100)]  # 0.01, 0.02, ..., 0.99
+    return min(allowed, key=lambda x: abs(x - score))
 
 def grade_all_difficulties(env: DynamicPricingEnv) -> dict:
     """Return scores for all three difficulties at once."""
