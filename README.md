@@ -1,5 +1,4 @@
 title: Trial Dppg Again
-emoji: 🔥
 colorFrom: green
 colorTo: green
 sdk: docker
